@@ -119,7 +119,7 @@ struct LibraryView: View {
                 }
                 .fileImporter(
                     isPresented: $importing,
-                    allowedContentTypes: [.audio],
+                    allowedContentTypes: [.item],
                     allowsMultipleSelection: false
                 ) { result in
                     handleImport(result)
@@ -193,12 +193,29 @@ struct LibraryView: View {
         .accessibilityLabel("导入音乐")
     }
 
-    // 修正：fileImporter 返回 Result<[URL], Error>
+    // 允许选择任意文件，再检查文件扩展名
     private func handleImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
             guard let url = urls.first else {
-                library.importError = "没有选择音乐文件。"
+                library.importError = "没有选择文件。"
+                return
+            }
+
+            let supportedExtensions = [
+                "mp3",
+                "m4a",
+                "aac",
+                "wav",
+                "flac",
+                "aiff",
+                "aif"
+            ]
+
+            guard supportedExtensions.contains(
+                url.pathExtension.lowercased()
+            ) else {
+                library.importError = "暂不支持这种音乐文件格式。"
                 return
             }
 
