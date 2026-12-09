@@ -86,8 +86,7 @@ struct LibraryView: View {
         library.importError = "文件选择失败：\(error.localizedDescription)"
     }
 }
-                    Task { for url in urls { await library.importAudio(url: url, context: modelContext) } }
-                } else if case .failure(let error) = result { library.importError = error.localizedDescription }
+
             }
         }
     }
