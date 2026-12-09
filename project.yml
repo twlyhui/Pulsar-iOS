@@ -1,0 +1,23 @@
+name: PulsarIOS
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    INFOPLIST_FILE: Supporting/Info.plist
+    PRODUCT_BUNDLE_IDENTIFIER: com.example.PulsarIOS
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  PulsarIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_NAME: PulsarIOS
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""

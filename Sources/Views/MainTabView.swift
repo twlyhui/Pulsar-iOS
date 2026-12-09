@@ -1,0 +1,266 @@
+import SwiftUI
+import SwiftData
+import UniformTypeIdentifiers
+
+struct MainTabView: View {
+    @EnvironmentObject private var library: MusicLibrary
+    @EnvironmentObject private var player: AudioPlayerService
+    @Query(sort: \TrackRecord.dateAdded, order: .reverse) private var tracks: [TrackRecord]
+
+    var body: some View {
+        TabView {
+            LibraryView(tracks: tracks).tabItem { Label("歌曲", systemImage: "music.note.list") }
+            AlbumsView(tracks: tracks).tabItem { Label("专辑", systemImage: "square.stack") }
+            ArtistsView(tracks: tracks).tabItem { Label("艺术家", systemImage: "person.2") }
+            QueueView().tabItem { Label("播放队列", systemImage: "text.line.first.and.arrowtriangle.forward") }
+            SettingsView().tabItem { Label("设置", systemImage: "gearshape") }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let track = player.currentTrack {
+                MiniPlayer(track: track)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 4)
+            }
+        }
+        .alert("导入提示", isPresented: Binding(get: { library.importError != nil }, set: { if !$0 { library.importError = nil } })) {
+            Button("好", role: .cancel) { library.importError = nil }
+        } message: { Text(library.importError ?? "") }
+    }
+}
+
+struct LibraryView: View {
+    let tracks: [TrackRecord]
+    @EnvironmentObject private var library: MusicLibrary
+    @EnvironmentObject private var player: AudioPlayerService
+    @Environment(\.modelContext) private var modelContext
+    @State private var importing = false
+    @State private var searchText = ""
+
+    private var filteredTracks: [TrackRecord] {
+        guard !searchText.isEmpty else { return tracks }
+        return tracks.filter { $0.title.localizedCaseInsensitiveContains(searchText) || $0.artist.localizedCaseInsensitiveContains(searchText) || $0.album.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if filteredTracks.isEmpty {
+                    ContentUnavailableView(searchText.isEmpty ? "音乐库为空" : "没有匹配的歌曲", systemImage: "music.note", description: Text(searchText.isEmpty ? "点右上角 + 从“文件”导入音乐。" : "试试其他歌曲、艺术家或专辑名称。"))
+                } else {
+                    List {
+                        Section { ForEach(filteredTracks) { track in
+                            TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id) {
+                                player.play(track, from: tracks, using: library)
+                            }
+                            .swipeActions {
+                                Button(role: .destructive) { library.delete(track, context: modelContext) } label: { Label("删除", systemImage: "trash") }
+                            }
+                        }} header: { Text("所有歌曲 · \(filteredTracks.count)") }
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("Pulsar")
+            .searchable(text: $searchText, prompt: "搜索歌曲、艺术家或专辑")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { importing = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("导入音乐")
+                }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result {
+                    Task { for url in urls { await library.importAudio(url: url, context: modelContext) } }
+                } else if case .failure(let error) = result { library.importError = error.localizedDescription }
+            }
+        }
+    }
+}
+
+struct AlbumsView: View {
+    let tracks: [TrackRecord]
+    private var albums: [String: [TrackRecord]] { Dictionary(grouping: tracks, by: \.album) }
+    var body: some View {
+        NavigationStack {
+            List(albums.keys.sorted(), id: \.self) { album in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(album).font(.headline)
+                    Text("\(albums[album]?.first?.artist ?? "Unknown Artist") · \(albums[album]?.count ?? 0) 首")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .overlay { if tracks.isEmpty { ContentUnavailableView("暂无专辑", systemImage: "square.stack", description: Text("导入带有专辑信息的音乐文件后会自动整理。")) } }
+            .navigationTitle("专辑")
+        }
+    }
+}
+
+struct ArtistsView: View {
+    let tracks: [TrackRecord]
+    private var artists: [String: [TrackRecord]] { Dictionary(grouping: tracks, by: \.artist) }
+    var body: some View {
+        NavigationStack {
+            List(artists.keys.sorted(), id: \.self) { artist in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(artist).font(.headline)
+                    Text("\(artists[artist]?.count ?? 0) 首歌曲").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .overlay { if tracks.isEmpty { ContentUnavailableView("暂无艺术家", systemImage: "person.2", description: Text("导入音乐后会按艺术家自动整理。")) } }
+            .navigationTitle("艺术家")
+        }
+    }
+}
+
+struct QueueView: View {
+    @EnvironmentObject private var player: AudioPlayerService
+    @EnvironmentObject private var library: MusicLibrary
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(player.queue.indices, id: \.self) { index in
+                    let track = player.queue[index]
+                    Button { player.playQueue(player.queue, startAt: index, using: library) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(track.title).foregroundStyle(.primary)
+                                Text(track.artist).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if player.currentIndex == index { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.accentColor) }
+                        }
+                    }
+                }
+            }
+            .overlay { if player.queue.isEmpty { ContentUnavailableView("队列为空", systemImage: "text.line.first.and.arrowtriangle.forward", description: Text("从歌曲列表点选一首歌开始播放。")) } }
+            .navigationTitle("播放队列")
+        }
+    }
+}
+
+struct TrackRow: View {
+    let track: TrackRecord
+    let isCurrent: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 8).fill(.quaternary).frame(width: 42, height: 42)
+                    .overlay { Image(systemName: isCurrent ? "waveform" : "music.note").foregroundStyle(isCurrent ? Color.accentColor : Color.secondary) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(track.title).foregroundStyle(.primary).lineLimit(1)
+                    Text("\(track.artist) · \(track.album)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text(track.duration.formattedDuration).font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+            }
+            .padding(.vertical, 3)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct SettingsView: View {
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("播放") {
+                    Label("支持锁屏播放信息与耳机控制", systemImage: "lock.iphone")
+                    Label("支持后台音频会话", systemImage: "waveform")
+                    Label("均衡器界面与音频链路仍在开发", systemImage: "slider.horizontal.3")
+                }
+                Section("兼容性") {
+                    LabeledContent("最低系统版本", value: "iOS 18.0")
+                    LabeledContent("平台", value: "iPhone")
+                }
+                Section("关于") {
+                    Text("Pulsar iOS 是独立的原生重写工程，不包含原 Android APK 的代码或二进制库。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("设置")
+        }
+    }
+}
+
+struct MiniPlayer: View {
+    let track: TrackRecord
+    @EnvironmentObject private var player: AudioPlayerService
+    @EnvironmentObject private var library: MusicLibrary
+    @State private var showingPlayer = false
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform")
+                    .frame(width: 38, height: 38)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                Button { showingPlayer = true } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title).font(.subheadline.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
+                        Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button { player.playPrevious(using: library) } label: { Image(systemName: "backward.end.fill") }
+                Button { player.toggle() } label: { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3) }
+                Button { player.playNext(using: library) } label: { Image(systemName: "forward.end.fill") }
+            }
+            Slider(value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }), in: 0...max(player.duration, 1))
+                .tint(.accentColor)
+            HStack {
+                Text(player.currentTime.formattedDuration)
+                Spacer()
+                Text(player.duration.formattedDuration)
+            }.font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .sheet(isPresented: $showingPlayer) { NowPlayingView(track: track) }
+    }
+}
+
+struct NowPlayingView: View {
+    let track: TrackRecord
+    @EnvironmentObject private var player: AudioPlayerService
+    @EnvironmentObject private var library: MusicLibrary
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 28) {
+                Spacer()
+                RoundedRectangle(cornerRadius: 28).fill(.quaternary).aspectRatio(1, contentMode: .fit)
+                    .overlay { Image(systemName: "waveform").font(.system(size: 76)).foregroundStyle(.secondary) }
+                    .padding(.horizontal, 24)
+                VStack(spacing: 6) {
+                    Text(player.currentTrack?.title ?? track.title).font(.title2.bold()).multilineTextAlignment(.center)
+                    Text(player.currentTrack?.artist ?? track.artist).foregroundStyle(.secondary)
+                }
+                VStack(spacing: 4) {
+                    Slider(value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }), in: 0...max(player.duration, 1))
+                    HStack { Text(player.currentTime.formattedDuration); Spacer(); Text(player.duration.formattedDuration) }
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }.padding(.horizontal, 24)
+                HStack(spacing: 42) {
+                    Button { player.playPrevious(using: library) } label: { Image(systemName: "backward.end.fill").font(.title2) }
+                    Button { player.toggle() } label: { Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 64)) }
+                    Button { player.playNext(using: library) } label: { Image(systemName: "forward.end.fill").font(.title2) }
+                }
+                Spacer()
+            }
+            .padding(.vertical, 20)
+            .navigationTitle("正在播放")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+private extension Double {
+    var formattedDuration: String {
+        guard isFinite, self >= 0 else { return "0:00" }
+        let total = Int(self)
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
