@@ -35,12 +35,19 @@ struct LibraryView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var importing = false
     @State private var searchText = ""
-
     private var filteredTracks: [TrackRecord] {
-        guard !searchText.isEmpty else { return tracks }
-        return tracks.filter { $0.title.localizedCaseInsensitiveContains(searchText) || $0.artist.localizedCaseInsensitiveContains(searchText) || $0.album.localizedCaseInsensitiveContains(searchText) }
-    }
+        guard !searchText.isEmpty else {
+            return tracks
+        }
 
+        return tracks.filter { track in
+            let titleMatches = track.title.localizedCaseInsensitiveContains(searchText)
+            let artistMatches = track.artist.localizedCaseInsensitiveContains(searchText)
+            let albumMatches = track.album.localizedCaseInsensitiveContains(searchText)
+
+            return titleMatches || artistMatches || albumMatches
+        }
+    }
     var body: some View {
         NavigationStack {
             Group {
@@ -69,29 +76,26 @@ struct LibraryView: View {
                 }
             }
             .fileImporter(
-    isPresented: $importing,
-    allowedContentTypes: [.audio],
-    allowsMultipleSelection: false
-) { result in
-    switch result {
-    case .success(let url):
-        Task { @MainActor in
-            await library.importAudio(url: url, context: modelContext)
-            if library.importError == nil {
-                library.importError = "导入完成：\(url.lastPathComponent)"
+                isPresented: $importing,
+                allowedContentTypes: [.audio],
+                allowsMultipleSelection: false
+            ) { result in
+                switch result {
+                case .success(let url):
+                    Task { @MainActor in
+                        await library.importAudio(url: url, context: modelContext)
+                        if library.importError == nil {
+                            library.importError = "导入完成：\(url.lastPathComponent)"
+                        }
+                    }
+
+                case .failure(let error):
+                    library.importError = "文件选择失败：\(error.localizedDescription)"
+                }
             }
         }
-
-    case .failure(let error):
-        library.importError = "文件选择失败：\(error.localizedDescription)"
     }
 }
-
-            }
-        }
-    }
-}
-
 struct AlbumsView: View {
     let tracks: [TrackRecord]
     private var albums: [String: [TrackRecord]] { Dictionary(grouping: tracks, by: \.album) }
