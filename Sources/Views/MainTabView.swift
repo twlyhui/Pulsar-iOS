@@ -193,9 +193,15 @@ struct LibraryView: View {
         .accessibilityLabel("导入音乐")
     }
 
-    private func handleImport(_ result: Result<URL, Error>) {
+    // 修正：fileImporter 返回 Result<[URL], Error>
+    private func handleImport(_ result: Result<[URL], Error>) {
         switch result {
-        case .success(let url):
+        case .success(let urls):
+            guard let url = urls.first else {
+                library.importError = "没有选择音乐文件。"
+                return
+            }
+
             Task { @MainActor in
                 await library.importAudio(
                     url: url,
@@ -705,4 +711,3 @@ private extension Double {
         )
     }
 }
-
