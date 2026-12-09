@@ -10,4 +10,9 @@
 <key>UILaunchScreen</key><dict/>
 <key>UIBackgroundModes</key><array><string>audio</string></array>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
-</dict></plist>
+<key>CFBundleExecutable</key>
+<string>PulsarIOS</string>
+<key>CFBundleInfoDictionaryVersion</key>
+<string>6.0</string>
+</dict>
+</plist>
