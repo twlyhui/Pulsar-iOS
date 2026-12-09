@@ -68,8 +68,24 @@ struct LibraryView: View {
                         .accessibilityLabel("导入音乐")
                 }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
+            .fileImporter(
+    isPresented: $importing,
+    allowedContentTypes: [.audio],
+    allowsMultipleSelection: false
+) { result in
+    switch result {
+    case .success(let url):
+        Task { @MainActor in
+            await library.importAudio(url: url, context: modelContext)
+            if library.importError == nil {
+                library.importError = "导入完成：\(url.lastPathComponent)"
+            }
+        }
+
+    case .failure(let error):
+        library.importError = "文件选择失败：\(error.localizedDescription)"
+    }
+}
                     Task { for url in urls { await library.importAudio(url: url, context: modelContext) } }
                 } else if case .failure(let error) = result { library.importError = error.localizedDescription }
             }
