@@ -13,48 +13,68 @@ struct MainTabView: View {
     private var tracks: [TrackRecord]
 
     var body: some View {
-        TabView {
-            LibraryView(tracks: tracks)
-                .tabItem {
-                    Label("歌曲", systemImage: "music.note.list")
-                }
-
-            AlbumsView(tracks: tracks)
-                .tabItem {
-                    Label("专辑", systemImage: "square.stack")
-                }
-
-            ArtistsView(tracks: tracks)
-                .tabItem {
-                    Label("艺术家", systemImage: "person.2")
-                }
-
-            QueueView()
-                .tabItem {
-                    Label(
-                        "播放队列",
-                        systemImage: "text.line.first.and.arrowtriangle.forward"
-                    )
-                }
-
-            SettingsView()
-                .tabItem {
-                    Label("设置", systemImage: "gearshape")
-                }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            miniPlayer
-        }
-        .alert(
-            "导入提示",
-            isPresented: importAlertBinding
-        ) {
-            Button("好", role: .cancel) {
-                library.importError = nil
+        tabContent
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                miniPlayer
             }
-        } message: {
-            Text(library.importError ?? "")
+            .alert(
+                "导入提示",
+                isPresented: importAlertBinding
+            ) {
+                Button("好", role: .cancel) {
+                    library.importError = nil
+                }
+            } message: {
+                Text(library.importError ?? "")
+            }
+    }
+
+    private var tabContent: some View {
+        TabView {
+            libraryTab
+            albumsTab
+            artistsTab
+            queueTab
+            settingsTab
         }
+    }
+
+    private var libraryTab: some View {
+        LibraryView(tracks: tracks)
+            .tabItem {
+                Label("歌曲", systemImage: "music.note.list")
+            }
+    }
+
+    private var albumsTab: some View {
+        AlbumsView(tracks: tracks)
+            .tabItem {
+                Label("专辑", systemImage: "square.stack")
+            }
+    }
+
+    private var artistsTab: some View {
+        ArtistsView(tracks: tracks)
+            .tabItem {
+                Label("艺术家", systemImage: "person.2")
+            }
+    }
+
+    private var queueTab: some View {
+        QueueView()
+            .tabItem {
+                Label(
+                    "播放队列",
+                    systemImage: "text.line.first.and.arrowtriangle.forward"
+                )
+            }
+    }
+
+    private var settingsTab: some View {
+        SettingsView()
+            .tabItem {
+                Label("设置", systemImage: "gearshape")
+            }
     }
 
     @ViewBuilder
